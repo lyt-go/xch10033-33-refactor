@@ -13,9 +13,13 @@ from typing import Any
 
 from fastapi import APIRouter, Query, HTTPException
 
+from app.services import service_for
 from app.store import store
 
 router = APIRouter(prefix="/api/cross-link", tags=["跨模块链路"])
+
+# 风险分级统计统一从风险分级服务读取，与 main.py 仪表板端点共用同一口径。
+risk_grade_service = service_for("risk_grade")
 
 
 def _find_by_field(module: str, field: str, value: str) -> list[dict[str, Any]]:
@@ -56,7 +60,7 @@ def cross_link_by_plot(plot_number: str = Query(..., description="地块编号�
             detect_results.extend(_find_by_field("detect_result", "样品编号", sn))
         result["chains"]["detect_result"] = detect_results
 
-        risk_grades = _find_by_field("risk_grade", "关联地块", plot_number)
+        risk_grades = risk_grade_service.plot_risk_detail(plot_number)
         result["chains"]["risk_grade"] = risk_grades
 
         # 修复链路
@@ -101,7 +105,7 @@ def cross_link_by_plot(plot_number: str = Query(..., description="地块编号�
         "total_plot": len(plot),
         "total_samples": len(result["chains"].get("sample_point", [])),
         "total_detects": len(result["chains"].get("detect_result", [])),
-        "high_risk": sum(1 for rg in result["chains"].get("risk_grade", []) if rg.get("风险等级") == "高风险"),
+        "high_risk": risk_grade_service.plot_high_risk_count(plot_number) if plot else 0,
         "total_plans": len(result["chains"].get("remedy_plan", [])),
         "total_wells": len(result["chains"].get("monitor_well", [])),
     }
@@ -117,7 +121,8 @@ def cross_link_dashboard():
     all_plots = store.rows("plot_register")
     all_samples = store.rows("sample_point")
     all_detects = store.rows("detect_result")
-    all_risks = store.rows("risk_grade")
+    all_risks = risk_grade_service.risk_rows()
+    risk_counts = risk_grade_service.risk_level_counts(all_risks)
     all_plans = store.rows("remedy_plan")
     all_progress = store.rows("remedy_progress")
     all_effects = store.rows("effect_assess")
@@ -144,7 +149,7 @@ def cross_link_dashboard():
                 "total_detects": len(all_detects),
                 "total_risks": len(all_risks),
                 "detected_plots": sum(1 for p in all_plots if p.get("status") == "已详查"),
-                "high_risk_plots": sum(1 for r in all_risks if r.get("风险等级") == "高风险"),
+                "high_risk_plots": risk_counts["高风险"],
                 "abnormal_detects": sum(1 for d in all_detects if d.get("判定结论") == "超标"),
             },
             "remedy_chain": {
@@ -199,8 +204,8 @@ def cross_link_dashboard():
         "overall": {
             "total_modules": 18,
             "plot_count": len(all_plots),
-            "high_risk_total": sum(1 for r in all_risks if r.get("风险等级") == "高风险"),
-            "medium_risk_total": sum(1 for r in all_risks if r.get("风险等级") == "中风险"),
+            "high_risk_total": risk_counts["高风险"],
+            "medium_risk_total": risk_counts["中风险"],
             "samples_total": len(all_samples),
             "detects_total": len(all_detects),
             "abnormal_total": sum(1 for d in all_detects if d.get("判定结论") == "超标"),

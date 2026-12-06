@@ -38,11 +38,35 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  remark?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify(remark ? { action, remark } : { action }),
   })
+  return await response.json()
+}
+
+export async function getEntry(key: string, id: number): Promise<EntryRow> {
+  const response = await request(`/api/${key}/${id}`)
+  if (!response.ok) throw new Error('业务数据读取失败')
+  return await response.json()
+}
+
+/** 数据汇总受理资料时关联一份风险汇总依据；已撤回依据会被后端拒绝。 */
+export async function linkRiskBasisSummary(
+  basisId: number,
+  summaryId: number,
+  remark?: string,
+): Promise<ActionResult> {
+  const response = await request(`/api/risk-basis/${basisId}/link-summary`, {
+    method: 'POST',
+    body: JSON.stringify(remark ? { summary_id: summaryId, remark } : { summary_id: summaryId }),
+  })
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}))
+    throw new Error(detail.detail ?? '关联风险汇总依据失败')
+  }
   return await response.json()
 }
 

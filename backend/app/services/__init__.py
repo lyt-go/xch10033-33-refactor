@@ -7,6 +7,7 @@ from app.services.sample_point import SamplePointService
 from app.services.sample_dispatch import SampleDispatchService
 from app.services.detect_result import DetectResultService
 from app.services.risk_grade import RiskGradeService
+from app.services.risk_basis import RiskBasisConflictError, RiskBasisService
 from app.services.remedy_plan import RemedyPlanService
 from app.services.remedy_progress import RemedyProgressService
 from app.services.effect_assess import EffectAssessService
@@ -27,6 +28,7 @@ SERVICES: dict[str, BaseModuleService] = {
     "sample_dispatch": SampleDispatchService(),
     "detect_result": DetectResultService(),
     "risk_grade": RiskGradeService(),
+    "risk_basis": RiskBasisService(),
     "remedy_plan": RemedyPlanService(),
     "remedy_progress": RemedyProgressService(),
     "effect_assess": EffectAssessService(),
@@ -45,3 +47,6 @@ SERVICES: dict[str, BaseModuleService] = {
 
 def service_for(module: str) -> BaseModuleService | None:
     return SERVICES.get(module)
+
+
+__all__ = ["SERVICES", "service_for", "RiskBasisConflictError"]

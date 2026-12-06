@@ -38,9 +38,11 @@ class Store:
             token = self.active.set((db, module, records))
             try:
                 yield
+                # upsert：risk_basis 等运行期新增模块没有种子行，普通 UPDATE 会静默丢数据。
                 db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
+                    "INSERT INTO modules(name, records) VALUES(?,?) "
+                    "ON CONFLICT(name) DO UPDATE SET records=excluded.records",
+                    (module, json.dumps(records, ensure_ascii=False)),
                 )
             finally:
                 self.active.reset(token)
@@ -63,14 +65,24 @@ class Store:
         with closing(self.connect()) as db:
             return self.read(db, module)
 
+    def active_connection(self):
+        """返回当前写事务的连接，供同事务内更新其他模块表；无事务时返回 None。"""
+        active = self.active.get()
+        return active[0] if active else None
+
     def find(self, module, entry_id):
         return next((row for row in self.rows(module) if row["id"] == entry_id), None)
 
     def overview(self):
         with closing(self.connect()) as db:
             modules = []
+            # 运营概览只统计 18 个种子业务模块；risk_basis 等运行期新增表
+            # 不进入既有概览接口，保持原返回口径不变。
             for key, encoded in db.execute(
-                "SELECT name, records FROM modules ORDER BY name"
+                "SELECT name, records FROM modules WHERE name IN ({}) ORDER BY name".format(
+                    ",".join("?" for _ in SEED_ROWS)
+                ),
+                tuple(SEED_ROWS),
             ):
                 rows = json.loads(encoded)
                 modules.append(

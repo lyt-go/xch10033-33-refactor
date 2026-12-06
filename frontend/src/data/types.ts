@@ -14,6 +14,8 @@ export type ModuleMeta = {
   entity: string
   desc: string
   fields: string[]
+  /** 登记弹窗只展示这些可填字段；缺省时展示全部 fields（计算字段不填）。 */
+  createFields?: string[]
   statuses: string[]
   actions: string[]
   actionTargets: Record<string, string>
